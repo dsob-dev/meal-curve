@@ -1,0 +1,73 @@
+# Meal Curve
+
+Compares meals with glucose on an iPhone, without the App Store. It is a plain web page that sits on the home screen like an app.
+
+For tracking only, not for diagnosis or treatment decisions.
+
+## What is real and what is simulated
+
+| | With a Claude key | Demo |
+|---|---|---|
+| Carbs, sugar, protein, fat and glycemic load from a photo, label or note | Claude estimates | fixed, made up |
+| Glucose values from a Libre screenshot | Claude reads, you check and correct | fixed, made up |
+| Rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
+| "So what" for a meal, a day, or everything so far | Claude writes | simple sample sentences |
+
+The demo needs no key and sends nothing.
+
+Checked with made-up data and a stand-in for Claude. **Not yet tried:** a real key, a real iPhone, real Libre screenshots, real food photos. Start with two or three screenshots and compare the values closely.
+
+## Put it on an iPhone
+
+1. Open the page in Safari on the iPhone. Tap Share, then Add to Home Screen.
+2. Open it from the home screen. In Settings, paste the Claude key once. The app then asks Claude one question and says whether it works.
+
+Do step 2 in the home screen app, not in Safari. An iPhone keeps their data apart.
+
+The page is this folder, served as it is by GitHub Pages. The code contains no key and no data. A change pushed to `main` is online a minute or two later, and on the phone the next time the app is opened, at the latest after ten minutes.
+
+## Claude key and cost
+
+- The app needs an API key from [platform.claude.com](https://platform.claude.com/keys/api-keys). A Claude login is not needed on the phone.
+- The API is billed separately from a Claude subscription. Max, Ultra and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that can cover it. Otherwise, buy credits, from $5.
+- Rough estimate for four meals and two screenshots a day: $10 to $25 a month with Opus, half of that with Sonnet. Settings shows what has been used.
+- Set a [monthly spend limit](https://platform.claude.com/spending/spend-limits) there.
+- If a safety filter stops a harmless request by mistake, another Claude model answers instead. This is switched on for Opus and Sonnet. Opus 5.6 requires that Anthropic keeps requests for 30 days.
+
+## Where the data is
+
+On the phone only. For an analysis, the photo or screenshot, the note and the numbers go to Claude. Deleting the app icon deletes the data, so use Settings > Save a backup now and then.
+
+## Good to know
+
+- Slide to the peak in the Libre app before taking the screenshot. The exact number is then in the picture.
+- A so-what for a meal comes by itself once the curve covers about two hours after it.
+- Without internet, take the photo with the camera and add it later. The time comes from the photo.
+
+## Run and test
+
+```bash
+npm start
+```
+
+Then open http://localhost:8000. Nothing has to be installed, only Python 3 and Node 22 are used.
+
+```bash
+npm test
+```
+
+## Expand it
+
+| To do | Where |
+|---|---|
+| Track another measure, such as fibre | one line in `MEASURES` in `js/calc.js` |
+| Change what Claude is asked | `js/claude.js`, and raise the number in `PROMPTS` |
+| Change the saved format | raise `VERSION` in `js/store.js` and add a step to `UPGRADES` |
+| Import exact values from LibreView (CSV) instead of screenshots | save them as a `shot` without a photo plus `readings`, like `fill` in `js/demo.js` |
+| Change a screen | `js/app.js`, colours in `css/app.css` |
+
+What keeps old entries usable:
+
+- Photos, screenshots, times and notes are saved as entered, before anything is analysed.
+- Every estimate, reading, correction and so-what is a new record with its model, prompt version and date. Nothing is overwritten, so old meals can be analysed again with a better model.
+- A backup is a text file with one JSON entry per line, pictures included. Old backups are brought up to the current format when they are restored.
