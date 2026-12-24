@@ -37,6 +37,15 @@ test('a measure added later is empty for old meals instead of breaking them', ()
   try { assert.equal(c.totals({ items: [{ carbs: 10, gi: 50, sugar: 1, protein: 1, fat: 1 }] }).fibre, null); } finally { c.MEASURES.pop(); }
 });
 
+test('calories follow from carbs, protein and fat, with their range', () => {
+  const items = [{ carbs: 25, protein: 8, fat: 5, sugar: 2, gi: 55 }, { carbs: 14, protein: 25, fat: 21, sugar: 11, gi: 36 }];
+  const range = (low, high) => ({ low, high }), ranges = { carbs: range(33, 45), protein: range(27, 39), fat: range(20, 33) };
+  assert.deepEqual(c.totals({ items, ranges }).kcal, { value: 522, low: 420, high: 633 });
+  assert.deepEqual(c.totals({ items }).kcal, { value: 522 }, 'no range when nobody gave one');
+  assert.equal(c.totals({ items: [{ carbs: 25, gi: 55 }] }).kcal, null, 'not without protein and fat');
+  assert.equal(c.totals(null).kcal, null);
+});
+
 test('units convert both ways', () => {
   assert.equal(c.fromMg(c.toMg(7.8, 'mmol/L'), 'mmol/L'), 7.8);
   assert.equal(c.fromMg(140, 'mmol/L'), 7.8);

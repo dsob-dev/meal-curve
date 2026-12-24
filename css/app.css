@@ -32,7 +32,6 @@ a { color: inherit; text-decoration: none; }
 header { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; min-height: 60px; padding-top: env(safe-area-inset-top); }
 header h1:only-child { grid-column: 1 / -1; }
 .nav { min-height: 44px; display: flex; align-items: center; font-size: 30px; color: var(--glucose-ink); }
-.nav.small { font-size: 15px; }
 nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--grid); padding-bottom: env(safe-area-inset-bottom); }
 nav a { flex: 1; max-width: 190px; min-height: 52px; display: flex; align-items: center; justify-content: center; font-size: 15px; color: var(--soft); }
 nav a[aria-current] { color: var(--ink); font-weight: 650; box-shadow: inset 0 2px var(--ink); }
@@ -51,6 +50,7 @@ button:disabled { opacity: .5; }
 button.main, .button.main { background: var(--ink); border-color: var(--ink); color: var(--card); }
 button.link, button.nav, a.link { border: 0; padding: 0; color: var(--glucose-ink); font-weight: 500; }
 button.link { padding: 0 6px; }
+button.delete { color: var(--problem); }
 a.link { display: inline-block; padding: 12px 2px; margin: -12px 0; }
 button.nav { justify-content: flex-start; }
 header > :last-child { justify-content: flex-end; }
@@ -92,12 +92,12 @@ label.line { white-space: nowrap; }
 h2 .tag { margin-left: 4px; vertical-align: 2px; }
 .tag.food { color: var(--food-ink); border: 1px dashed var(--food); }
 .tag.glucose { color: var(--glucose-ink); border: 1px solid var(--glucose); }
-.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 10px; }
+.figures { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 12px 16px; margin-top: 10px; }
 .figure { font-variant-numeric: tabular-nums; }
 .figure b { font-size: 20px; }
 .figure > span { display: block; font-size: 13px; color: var(--soft); }
 .figure.wide { grid-column: 1 / -1; }
-.figure.wide b { font-size: 32px; line-height: 1.15; }
+.figure.wide b, .figure.first b { font-size: 32px; line-height: 1.15; }
 .headline { font-size: 19px; font-weight: 650; line-height: 1.35; }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--soft); }
 .question { background: var(--food-tint); border-radius: 12px; padding: 12px; }
@@ -133,6 +133,8 @@ fieldset .pair input { flex: 1; min-width: 0; }
 .shot small { display: block; padding: 8px; }
 .sticky { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); }
 .sticky button { width: 100%; min-height: 50px; }
+.saved { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; }
+.saved .button { min-width: 120px; }
 
 /* Messages */
 .busy::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 9px; vertical-align: -2px; border: 2px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn 1s linear infinite; }

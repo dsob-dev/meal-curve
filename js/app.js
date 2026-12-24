@@ -52,10 +52,12 @@ const sayDay = d => (d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yes
 const glucose = mg => (mg == null ? '–' : fromMg(mg, settings.unit));
 const change = mg => { const v = fromMg(mg, settings.unit); return `${v < 0 ? '−' : '+'}${Math.abs(v)}`; };
 const amount = v => (v < 3 ? Math.round(v * 10) / 10 : Math.round(v));
-const about = s => (s ? html`<b>≈ ${amount(s.value)}</b>${s.low != null && html` <small>${amount(s.low)}–${amount(s.high)}</small>`}` : html`<b>–</b>`);
+const tens = v => Math.round(v / 10) * 10;
+const about = (s, round = amount) => (s ? html`<b>≈ ${round(s.value)}</b>${s.low != null && html` <small>${round(s.low)}–${round(s.high)}</small>`}` : html`<b>–</b>`);
 const title = v => v.food?.title || (v.meal.photos.length ? 'New meal' : v.meal.note || 'Meal');
 const field = at => at.slice(0, 16); // for <input type="datetime-local">
 const button = (does, label, extra = '') => html`<button type="button" data-do="${does}" class="${extra}">${label}</button>`;
+const remove = (does, id, label) => html`<p class="center"><button type="button" class="link delete" data-do="${does}" data-id="${id}">${label}</button></p>`;
 const ESTIMATED = html`<span class="tag food">Estimated</span>`, MEASURED = html`<span class="tag glucose">Measured</span>`;
 
 const status = (key, busy, retry) => {
@@ -130,7 +132,7 @@ function meal(id) {
   const estimated = html`<section class="card"><h2>The meal ${ESTIMATED}</h2>
     ${status(key, 'Claude is estimating the meal…', again('Try again'))}
     ${editing ? foodEditor() : food ? html`
-      <div class="figures"><div class="figure wide">${about(sums.gl)}<span>Glycemic load</span></div>${MEASURES.map(x => html`<div class="figure">${about(sums[x.id])}<span>${x.label}, ${x.unit}</span></div>`)}</div>
+      <div class="figures"><div class="figure first">${about(sums.gl)}<span>Glycemic load</span></div><div class="figure">${about(sums.kcal, tens)}<span>Calories, kcal</span></div>${MEASURES.map(x => html`<div class="figure">${about(sums[x.id])}<span>${x.label}, ${x.unit}</span></div>`)}</div>
       <p class="quiet">Best guess and likely range${food.by === 'user' ? ', corrected by you' : food.by === 'demo' ? ', simulated' : ', from photo and note'}. A load up to 10 counts as low, from 20 as high.</p>
       <table><thead><tr><th>Food</th><th>Carbs</th><th>GI</th><th>Load</th></tr></thead><tbody>${food.items.map(x => html`<tr><td>${x.name}<small>${x.amount}</small></td><td>${x.carbs == null ? '–' : amount(x.carbs)}</td><td>${x.gi ?? '–'}</td><td>${calc.itemValue(x, 'gl') == null ? '–' : amount(calc.itemValue(x, 'gl'))}</td></tr>`)}</tbody></table>
       ${food.assumptions?.length > 0 && html`<p class="quiet">Assumed: ${food.assumptions.join('. ')}.</p>`}
@@ -142,13 +144,15 @@ function meal(id) {
     ${curve({ points: calc.between(data().series, t0 - 45 * MIN, t0 + 185 * MIN), from: t0 - 45 * MIN, to: t0 + 185 * MIN, zero: t0, height: 190, peak: i.rise > 0 && { t: t0 + i.peakMin * MIN, mg: i.peak, label: change(i.rise) }, marks: data().views.filter(x => Math.abs(Date.parse(x.meal.at) - t0) < 180 * MIN).filter(x => Date.parse(x.meal.at) > t0 - 45 * MIN).map(x => ({ t: Date.parse(x.meal.at), label: x === v ? 'this meal' : clock(x.meal.at), href: `#meal/${x.meal.id}` })) })}
     ${i.status !== 'none' && html`<div class="figures"><div class="figure wide"><b>${change(i.rise)}</b><span>Rise, ${settings.unit}</span></div><div class="figure"><b>${glucose(i.start)}</b><span>Before</span></div><div class="figure"><b>${glucose(i.peak)}</b><span>Peak, after ${i.peakMin} min</span></div><div class="figure"><b>${glucose(i.h1)}</b><span>After 1 h</span></div><div class="figure"><b>${glucose(i.h2)}</b><span>After 2 h</span></div></div>
       ${(i.status === 'partial' || i.mealAfter || i.mealBefore) && html`<p class="quiet">${i.status === 'partial' && `Not fully covered yet: ${i.covered} minutes of data. `}${i.mealAfter && (i.until < calc.WINDOW ? `You ate again after ${i.mealAfter} minutes, so only the time before that counts. ` : `You ate again after ${i.mealAfter} minutes, so both meals share this rise. `)}${i.mealBefore && `You had eaten ${i.mealBefore} minutes earlier, which may still show.`}</p>`}`}</section>`;
-  return html`<header><a href="#day/${m.at.slice(0, 10)}" class="nav" aria-label="Back">‹</a><h1>${title(v)}</h1><button type="button" class="nav small" data-do="deleteMeal" data-id="${id}">Delete</button></header>
+  return html`<header><a href="#day/${m.at.slice(0, 10)}" class="nav" aria-label="Back">‹</a><h1>${title(v)}</h1><span class="nav"></span></header>
     ${data().soWhats.has(`meal:${id}`) && so}
     ${i.status === 'none' ? [estimated, measured] : [measured, estimated]}
     ${!data().soWhats.has(`meal:${id}`) && so}
     <section class="card"><h2>What you entered</h2>${m.photos.length > 0 && html`<div class="photos">${m.photos.map(p => html`<img data-photo="${p}" alt="Photo of the meal">`)}</div>`}
       <label class="line">Eaten at <input type="datetime-local" value="${field(m.at)}" data-change="mealTime" data-id="${id}"></label>
-      <label class="stack">Note<textarea rows="${Math.min(9, 1 + m.note.split('\n').length + Math.floor(m.note.length / 38))}" data-change="mealNote" data-id="${id}" placeholder="Type or speak">${m.note}</textarea></label></section>`;
+      <label class="stack">Note<textarea rows="${Math.min(9, 1 + m.note.split('\n').length + Math.floor(m.note.length / 38))}" data-change="mealNote" data-id="${id}" placeholder="Type or speak">${m.note}</textarea></label></section>
+    ${remove('deleteMeal', id, 'Delete this meal')}
+    ${!editing && html`<div class="sticky saved"><b>✓ Saved</b><a class="button main" href="#day/${m.at.slice(0, 10)}">Done</a></div>`}`;
 }
 
 function foodEditor() {
@@ -165,11 +169,11 @@ function shot(id) {
   if (!s || s.deleted) return day();
   const again = label => html`<button type="button" data-do="readAgain" data-id="${id}">${label}</button>`;
   if (draft?.shot !== id && latest) draft = { shot: id, unit: latest.unit, points: latest.points.map(p => ({ ...p })) };
-  const top = html`<header><a href="#day" class="nav" aria-label="Back">‹</a><h1>Check the values</h1><button type="button" class="nav small" data-do="deleteShot" data-id="${id}">Delete</button></header>
+  const top = html`<header><a href="#day" class="nav" aria-label="Back">‹</a><h1>Check the values</h1><span class="nav"></span></header>
     ${s.photo && html`<div class="shot ${zoomed && 'full'}" data-do="zoom"><img data-photo="${s.photo}" alt="Your screenshot"><small>${zoomed ? 'Tap to shrink' : 'Tap to see all of it'}</small></div>`}
     ${status(key, 'Claude is reading the curve. This can take a minute.', again('Try again'))}
     ${latest?.answer?.problem && html`<p class="problem">${latest.answer.problem}</p>`}`;
-  if (draft?.shot !== id) return html`${top}${!jobs.has(key) && html`<p class="buttons">${ready() && again('Read the curve')}</p>`}${!jobs.get(key)?.running && html`<p class="buttons"><button type="button" data-do="byHand" data-id="${id}">Enter by hand</button></p>`}`;
+  if (draft?.shot !== id) return html`${top}${!jobs.has(key) && html`<p class="buttons">${ready() && again('Read the curve')}</p>`}${!jobs.get(key)?.running && html`<p class="buttons"><button type="button" data-do="byHand" data-id="${id}">Enter by hand</button></p>`}${remove('deleteShot', id, 'Delete this screenshot')}`;
   const pts = draft.points, unit = draft.unit, ok = pts.filter(p => p.value > 0).map(p => ({ t: Date.parse(p.at), mg: toMg(p.value, unit), exact: p.exact })).sort((a, b) => a.t - b.t);
   const odd = ok.filter(p => p.mg < 36 || p.mg > 450).length, stats = calc.rangeStats(ok, settings.low, settings.high), end = ok[ok.length - 1];
   const at = t => clock(isoLocal(t)), say = mg => fromMg(mg, unit);
@@ -182,6 +186,7 @@ function shot(id) {
     <section class="card"><h2>Values</h2><p class="quiet">Read off the line, so roughly right. Printed numbers and your corrections are exact.</p>
       <table class="values"><tbody>${pts.map((p, n) => html`<tr><td><input type="time" value="${clock(p.at)}" aria-label="Time" data-point="${n}" data-name="time"></td><td><input type="number" inputmode="decimal" step="any" value="${p.value ?? ''}" aria-label="Glucose at ${clock(p.at)}" data-point="${n}" data-name="value"></td><td><small>${p.was !== undefined ? 'by you' : p.exact ? 'printed' : 'read off'}</small></td><td><button type="button" class="link" data-do="dropPoint" data-n="${n}" aria-label="Remove ${clock(p.at)}">✕</button></td></tr>`)}</tbody></table>
       <p class="buttons">${button('addPoint', 'Add a value')}${s.photo && !jobs.get(key)?.running && again('Read again')}</p></section>
+    ${remove('deleteShot', id, 'Delete this screenshot')}
     ${ok.length > 0 && html`<div class="sticky">${button('saveShot', `Save ${ok.length} values`, 'main')}</div>`}`;
 }
 
@@ -328,7 +333,14 @@ async function catchUp() {
   if (settings.auto) for (const { meal: m, impact: i, sums } of data().views) if (recent(m) && i.status === 'full' && sums.gl && !data().soWhats.has(`meal:${m.id}`)) await soWhat(`meal:${m.id}`);
 }
 addEventListener('online', catchUp);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); catchUp(); } });
+// An iPhone can keep the app open for days. Back after a longer break, it loads itself anew if it can, which also brings a new version.
+let left = Date.now();
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { left = Date.now(); return; }
+  const long = Date.now() - left > 30 * MIN;
+  refresh(); catchUp();
+  if (long && (await fetch('./').catch(() => null))?.ok && !draft && !typing() && ![...jobs.values()].some(j => j.running)) location.reload();
+});
 
 // ---------- What happens on a tap ----------
 
@@ -381,7 +393,7 @@ const taps = {
     if (!points.length) return toast('There is no value to save yet.');
     if (!data().checked.size) store.set({ unit });
     await store.save({ type: 'readings', shot: id, by: 'user', unit, points, confirmed: true });
-    go(`day/${points[points.length - 1].at.slice(0, 10)}`); catchUp();
+    toast(`${points.length} values saved.`); go(`day/${points[points.length - 1].at.slice(0, 10)}`); catchUp();
   },
   async deleteShot(el) { if (confirm('Delete this screenshot and its values?')) { await store.remove(store.get(el.dataset.id)); go('day'); } },
   // A phone only opens its share sheet right after a tap. If preparing took too long, the next tap shares the finished file.

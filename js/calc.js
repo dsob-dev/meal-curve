@@ -24,6 +24,7 @@ export function itemValue(item, id) {
 
 // { carbs: {value, low, high}, ..., gl: {...} }. The value is always the sum of the items,
 // so a corrected item shows up at once. A measure nobody estimated yet is null.
+// Calories follow from carbs, protein and fat, so nobody has to estimate them and older meals have them too.
 export function totals(food) {
   const out = {};
   for (const { id } of [...MEASURES, GL]) {
@@ -33,6 +34,8 @@ export function totals(food) {
     const r = food.ranges?.[id];
     out[id] = r ? { value, low: Math.max(0, Math.min(r.low, value)), high: Math.max(r.high, value) } : { value };
   }
+  const sources = [out.carbs, out.protein, out.fat], kcal = k => 4 * out.carbs[k] + 4 * out.protein[k] + 9 * out.fat[k];
+  out.kcal = sources.includes(null) ? null : { value: kcal('value'), ...(sources.every(s => 'low' in s) && { low: kcal('low'), high: kcal('high') }) };
   return out;
 }
 

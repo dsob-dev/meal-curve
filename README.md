@@ -10,12 +10,12 @@ For tracking only, not for diagnosis or treatment decisions.
 |---|---|---|
 | Carbs, sugar, protein, fat and glycemic load from a photo, label or note | Claude estimates | fixed, made up |
 | Glucose values from a Libre screenshot | Claude reads, you check and correct | fixed, made up |
-| Rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
+| Calories (from carbs, protein and fat), rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
 | "So what" for a meal, a day, or everything so far | Claude writes | simple sample sentences |
 
 The demo needs no key and sends nothing.
 
-Checked with made-up data and a stand-in for Claude. **Not yet tried:** a real key, a real iPhone, real Libre screenshots, real food photos. Start with two or three screenshots and compare the values closely.
+It runs on a real iPhone with a real key. **Not yet compared:** the values Claude reads off real Libre screenshots. Start with two or three and compare them closely.
 
 ## Put it on an iPhone
 
@@ -24,7 +24,7 @@ Checked with made-up data and a stand-in for Claude. **Not yet tried:** a real k
 
 Do step 2 in the home screen app, not in Safari. An iPhone keeps their data apart.
 
-The page is this folder, served as it is by GitHub Pages. The code contains no key and no data. A change pushed to `main` is online a minute or two later, and on the phone the next time the app is opened, at the latest after ten minutes.
+The page is this folder, served as it is by GitHub Pages. The code contains no key and no data. A change pushed to `main` is online a minute or two later. The app picks it up when it starts, or when it is opened again after half an hour or more. What is saved on the phone stays as it is.
 
 ## Claude key and cost
 
