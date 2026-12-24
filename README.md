@@ -44,6 +44,15 @@ On the phone only. For an analysis, the photo or screenshot, the note and the nu
 - A so-what for a meal comes by itself once the curve covers about two hours after it.
 - Without internet, take the photo with the camera and add it later. The time comes from the photo.
 
+## Second app: Esstagebuch
+
+`esstagebuch/` is a food diary without glucose, in German, for an Android phone. It is a separate app at its own address, `…/esstagebuch/`, with its own data, key and icon. A change in one of the two apps does not touch the other.
+
+- Photo, label or note in, calories, carbs, sugar, protein, fat, alcohol and glycemic load out, for each meal. Calories and nutrients also for each day and on average.
+- To install it: open the address in Chrome, then menu (⋮) > Add to Home screen > Install. Paste the Claude key in the settings (Einstellungen).
+- Newer Android phones do not offer the camera when a photo is chosen. That is why there is one button for the camera and one for the gallery.
+- `npm test` runs the tests of both apps.
+
 ## Run and test
 
 ```bash
