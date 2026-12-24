@@ -419,7 +419,7 @@ const changes = {
     if (d.photos.length) { draft = d; go('new'); }
   },
   async screenshot(el) { const file = el.files[0]; if (file) await addScreenshot(/png|jpeg/.test(file.type) ? file : await shrink(file), await takenAt(file)); },
-  async mealTime(el) { if (el.value) { await store.save({ ...mealOf(el), at: isoLocal(el.value) }); refresh(); catchUp(); } },
+  async mealTime(el) { if (el.value) await store.save({ ...mealOf(el), at: isoLocal(el.value) }); refresh(); catchUp(); },
   async mealNote(el) { await store.save({ ...mealOf(el), note: el.value.trim() }); refresh(); },
   shotDay(el) {
     const last = draft.points.reduce((a, b) => (a.at > b.at ? a : b)).at.slice(0, 10), move = Math.round((Date.parse(`${el.value}T12:00`) - Date.parse(`${last}T12:00`)) / DAY);
@@ -454,7 +454,8 @@ app.addEventListener('change', e => {
 // While typing, entries go into the draft at once.
 app.addEventListener('input', e => {
   const { value, dataset: d } = e.target, number = value === '' ? null : +value;
-  if (d.draft) draft[d.draft] = value;
+  if (d.draft === 'at' && !value) e.target.value = field(draft.at); // the date picker can clear it, but every meal needs a time
+  else if (d.draft) draft[d.draft] = value;
   if (d.item) draft.items[d.item][d.name] = d.name === 'name' || d.name === 'amount' ? value : number;
   if (d.point) {
     const p = draft.points[d.point];
