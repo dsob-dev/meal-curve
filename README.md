@@ -41,7 +41,8 @@ On the phone only. For an analysis, the photo or screenshot, the note and the nu
 ## Good to know
 
 - Slide to the peak in the Libre app before taking the screenshot. The exact number is then in the picture.
-- A so-what for a meal comes by itself once the curve covers about two hours after it.
+- A Libre screenshot works without a meal and can carry a note, for example about the night. The note is listed on the day the curve ends. A picture without a curve, such as a weekly average, is kept as a picture.
+- A so-what for a meal comes by itself once the curve covers about two hours after it. The notes go into every so-what.
 - Without internet, take the photo with the camera and add it later. The time comes from the photo.
 
 ## Second app: Esstagebuch

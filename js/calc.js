@@ -186,7 +186,9 @@ export function averages(views) {
 }
 
 // `about` is what the so-what is about (used to notice when it is out of date), `context` is for comparison.
-export function soWhatData(scope, views, series, { unit, low, high }) {
+// `notes` are the person's own remarks on their glucose, oldest first: [{at, note}]
+export function soWhatData(scope, views, series, { unit, low, high }, notes = []) {
+  const said = (from, to) => { const own_notes = notes.filter(n => n.at >= from && n.at < to).slice(-40).map(n => ({ when: n.at.slice(0, 16).replace('T', ' '), text: n.note })); return own_notes.length > 0 && { own_notes }; };
   const base = { unit, own_range: [fromMg(low, unit), fromMg(high, unit)] };
   const byPart = vs => Object.fromEntries(Object.entries(averages(vs)).map(([k, s]) => [k, { meals: s.meals, average_load: round(s.load), average_rise: fromMg(s.rise, unit) }]));
   const stats = pts => {
@@ -199,15 +201,19 @@ export function soWhatData(scope, views, series, { unit, low, high }) {
     const others = views.filter(x => x !== v && x.impact.status !== 'none' && x.sums.gl);
     return {
       ...base, about: { kind: 'one meal', ...describeMeal(v, unit), curve: between(series, t0 - 30 * MIN, t0 + WINDOW * MIN).map(p => [Math.round((p.t - t0) / MIN), fromMg(p.mg, unit)]) },
-      context: { note: 'curve = [minutes from the meal, glucose]', recent_other_meals: others.slice(-12).map(x => short(describeMeal(x, unit))), averages_by_part_of_day: byPart(others) },
+      context: { note: 'curve = [minutes from the meal, glucose]', recent_other_meals: others.slice(-12).map(x => short(describeMeal(x, unit))), averages_by_part_of_day: byPart(others), ...said(isoLocal(t0 - 1440 * MIN), isoLocal(t0 + WINDOW * MIN)) },
     };
   }
   if (kind === 'day') {
     const from = Date.parse(`${id}T00:00`), day = views.filter(x => x.meal.at.startsWith(id));
     const before = views.filter(x => x.meal.at < id);
     return {
-      ...base, about: { kind: 'one day', date: id, glucose: stats(between(series, from, from + 1440 * MIN - 1)), meals: day.map(x => describeMeal(x, unit)) },
-      context: { averages_by_part_of_day_on_earlier_days: byPart(before) },
+      ...base, about: {
+        kind: 'one day', date: id, glucose: stats(between(series, from, from + 1440 * MIN - 1)),
+        curve: between(series, from - 120 * MIN, from + 1440 * MIN - 1).map(p => [isoLocal(p.t).slice(11, 16), fromMg(p.mg, unit)]),
+        meals: day.map(x => describeMeal(x, unit)), ...said(id, addDays(id, 1)),
+      },
+      context: { note: 'curve = [time, glucose], from 22:00 the evening before', averages_by_part_of_day_on_earlier_days: byPart(before) },
     };
   }
   const last = views.slice(-80);
@@ -217,15 +223,17 @@ export function soWhatData(scope, views, series, { unit, low, high }) {
       kind: 'everything so far', days: days.length, meals_total: views.length, averages_by_part_of_day: byPart(last),
       meals: last.map(x => short(describeMeal(x, unit))),
       glucose_by_day: days.map(d => ({ date: d, ...stats(between(series, Date.parse(`${d}T00:00`), Date.parse(`${d}T00:00`) + 1440 * MIN - 1)) })),
+      ...said('', '9'),
     },
   };
 }
 
-// Do the numbers behind a so-what still hold? Small shifts from reading the same curve again do not count.
+// Do the numbers and notes behind a so-what still hold? Small shifts from reading the same curve again do not count.
 export function outdated(was, now) {
   const basis = d => (d.about.meals ?? [d.about]).map(m => ({ load: m.estimated ? m.estimated.load?.best : m.load, rise: (m.measured ? m.measured.rise : m.rise) ?? null }));
+  const notes = d => JSON.stringify((d.about.own_notes ?? []).map(n => n.text));
   const a = basis(was), b = basis(now), slack = now.unit === 'mmol/L' ? 0.6 : 10;
-  return was.unit !== now.unit || a.length !== b.length || a.some((m, i) => m.load !== b[i].load || (m.rise === null) !== (b[i].rise === null) || Math.abs(m.rise - b[i].rise) > slack);
+  return was.unit !== now.unit || notes(was) !== notes(now) || a.length !== b.length || a.some((m, i) => m.load !== b[i].load || (m.rise === null) !== (b[i].rise === null) || Math.abs(m.rise - b[i].rise) > slack);
 }
 
 // ---------- Time ----------

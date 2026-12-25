@@ -36,12 +36,14 @@ function data() {
   if (known.revision === store.revision) return known;
   const shots = store.all('shot').sort((a, b) => a.at.localeCompare(b.at)), checked = store.newest('readings', 'shot', r => r.confirmed);
   const foods = store.newest('food', 'meal'), meals = store.all('meal').sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const lastAt = s => { const p = checked.get(s.id)?.points; return p?.length ? p[p.length - 1].at : s.at; }; // a screenshot belongs to the day its curve ends on
+  const notes = shots.filter(s => s.note).map(s => ({ ...s, at: lastAt(s) })).sort((a, b) => a.at.localeCompare(b.at));
   const series = calc.mergeReadings(shots.map(s => checked.get(s.id)).filter(Boolean)), times = meals.map(m => Date.parse(m.at));
   const views = meals.map((meal, i) => {
     const food = foods.get(meal.id) ?? null;
     return { meal, food, sums: calc.totals(food), impact: calc.impact(series, times[i], times.filter((_, j) => j !== i)) };
   });
-  return (known = { revision: store.revision, series, views, shots, checked, readings: store.newest('readings', 'shot'), soWhats: store.newest('sowhat', 'scope') });
+  return (known = { revision: store.revision, series, views, shots, notes, lastAt, checked, readings: store.newest('readings', 'shot'), soWhats: store.newest('sowhat', 'scope') });
 }
 
 // ---------- Small pieces ----------
@@ -55,9 +57,12 @@ const amount = v => (v < 3 ? Math.round(v * 10) / 10 : Math.round(v));
 const tens = v => Math.round(v / 10) * 10;
 const about = (s, round = amount) => (s ? html`<b>≈ ${round(s.value)}</b>${s.low != null && html` <small>${round(s.low)}–${round(s.high)}</small>`}` : html`<b>–</b>`);
 const title = v => v.food?.title || (v.meal.photos.length ? 'New meal' : v.meal.note || 'Meal');
+const rows = text => Math.min(9, 1 + text.split('\n').length + Math.floor(text.length / 38)); // makes a text field as tall as its text
 const field = at => at.slice(0, 16); // for <input type="datetime-local">
 const button = (does, label, extra = '') => html`<button type="button" data-do="${does}" class="${extra}">${label}</button>`;
 const remove = (does, id, label) => html`<p class="center"><button type="button" class="link delete" data-do="${does}" data-id="${id}">${label}</button></p>`;
+const saved = to => html`<div class="sticky saved"><b>✓ Saved</b><a class="button main" href="#day/${to.slice(0, 10)}">Done</a></div>`;
+const saveValues = n => n > 0 && html`<div class="sticky">${button('saveShot', `Save ${n} values`, 'main')}</div>`;
 const ESTIMATED = html`<span class="tag food">Estimated</span>`, MEASURED = html`<span class="tag glucose">Measured</span>`;
 
 const status = (key, busy, retry) => {
@@ -70,16 +75,18 @@ const mealRow = v => html`<a class="row" href="#meal/${v.meal.id}">
   <span class="what"><b>${title(v)}</b><small>${clock(v.meal.at)}${v.sums.gl ? html` · load ≈ ${amount(v.sums.gl.value)}` : jobs.get(`food:${v.meal.id}`)?.running ? ' · estimating…' : ' · not estimated'}</small></span>
   <span class="rise">${v.impact.status === 'none' ? html`<small>no curve</small>` : html`<b>${change(v.impact.rise)}</b><small>${settings.unit}</small>`}</span></a>`;
 
+const noteRow = s => html`<a class="row" href="#shot/${s.id}">${s.photo && html`<img data-photo="${s.photo}" alt="">`}<span class="what"><span class="note">${s.note}</span><small>${clock(s.at)}</small></span></a>`;
+
 function soWhatCard(scope, waiting) {
   const s = data().soWhats.get(scope), key = `so:${scope}`, running = jobs.get(key)?.running;
   const ask = label => html`<button type="button" data-do="soWhat" data-scope="${scope}" ${running && new Safe('disabled')}>${label}</button>`;
   if (!s) return html`<section class="card so"><h2>So what?</h2>${status(key, 'Claude is thinking it through…', ask('Try again')) || (waiting ? html`<p class="quiet">${waiting}</p>` : ask('Ask Claude'))}</section>`;
-  const a = s.answer, old = calc.outdated(s.data, calc.soWhatData(scope, data().views, data().series, settings));
+  const a = s.answer, old = calc.outdated(s.data, calc.soWhatData(scope, data().views, data().series, settings, data().notes));
   const list = (name, items, tag) => items.length > 0 && html`<h3>${name} ${tag}</h3><ul>${items.map(i => html`<li>${i}</li>`)}</ul>`;
   return html`<section class="card so"><h2>So what?</h2><p class="headline">${a.headline}</p>
     ${list('What the sensor showed', a.measured)}${list('Possible reasons, not proven', a.reasons)}${list('Worth trying', a.next)}
     ${a.caveat && html`<p class="quiet">${a.caveat}</p>`}
-    ${status(key, 'Claude is thinking it through…', ask('Try again')) || html`<p class="foot">${s.by === 'demo' ? 'Simulated answer' : 'Claude'}, ${sayDay(s.created.slice(0, 10)).toLowerCase()} ${clock(s.created)}${old && ' · the numbers have changed since'} ${ask('Update')}</p>`}</section>`;
+    ${status(key, 'Claude is thinking it through…', ask('Try again')) || html`<p class="foot">${s.by === 'demo' ? 'Simulated answer' : 'Claude'}, ${sayDay(s.created.slice(0, 10)).toLowerCase()} ${clock(s.created)}${old && ' · something has changed since'} ${ask('Update')}</p>`}</section>`;
 }
 
 const chart = (height, draw) => { const id = `chart${later.length}`; later.push(() => draw(document.getElementById(id))); return html`<div class="chart" id="${id}" style="height:${height}px"></div>`; };
@@ -88,9 +95,10 @@ const curve = o => chart(o.height, el => charts.timeline(el, { unit: settings.un
 // ---------- Screens ----------
 
 function day(id) {
-  const date = id || today(), { views, series, shots, checked, readings } = data(), from = Date.parse(`${date}T00:00`), to = Date.parse(`${addDays(date, 1)}T00:00`);
+  const date = id || today(), { views, series, shots, notes, checked, readings } = data(), from = Date.parse(`${date}T00:00`), to = Date.parse(`${addDays(date, 1)}T00:00`);
   const meals = views.filter(v => v.meal.at.startsWith(date)), points = calc.between(series, from, to - 1), stats = calc.rangeStats(points, settings.low, settings.high);
-  const open = shots.filter(s => !checked.has(s.id)), sources = shots.filter(s => checked.get(s.id)?.points.some(p => p.at.startsWith(date)));
+  // A picture without a curve is kept with its note, there is nothing to check.
+  const open = shots.filter(s => !checked.has(s.id) && !(s.note && readings.get(s.id)?.points.length === 0)), noted = notes.filter(s => s.at.startsWith(date)), sources = shots.filter(s => checked.get(s.id)?.points.some(p => p.at.startsWith(date)));
   return html`<header><a href="#day/${addDays(date, -1)}" class="nav" aria-label="Day before">‹</a><h1>${sayDay(date)}</h1>${date < today() ? html`<a href="#day/${addDays(date, 1)}" class="nav" aria-label="Day after">›</a>` : html`<span class="nav"></span>`}</header>
     ${!settings.demo && (inSafari || !ready()) && html`<section class="card">${inSafari
       ? html`<h2>Put this on your home screen first</h2><p>Tap Share, then Add to Home Screen, and open it from there. What you enter here in Safari does not move over.</p>`
@@ -104,13 +112,14 @@ function day(id) {
     </section>
     <div class="add">
       <label class="big food"><input type="file" accept="image/*" multiple data-change="mealPhotos"><span>+ Meal</span><small>photo of food or label</small></label>
-      <label class="big glucose"><input type="file" accept="image/*" data-change="screenshot"><span>+ Libre</span><small>screenshot of the curve</small></label>
+      <label class="big glucose"><input type="file" accept="image/*" data-change="screenshot"><span>+ Libre</span><small>screenshot and note</small></label>
     </div>
     <p class="center">${button('typeMeal', 'Meal without a photo', 'link')}</p>
     ${settings.demo && html`<p class="center demo-samples">Try it: ${button('sampleMeal', 'sample meal', 'link')} or ${button('sampleScreenshot', 'sample screenshot', 'link')}</p>`}
     ${open.length > 0 && html`<section class="card list"><h2>To check</h2>${open.map(s => html`<a class="row" href="#shot/${s.id}"><span class="what"><b>Libre screenshot</b><small>${sayDay(s.at.slice(0, 10))} ${clock(s.at)}</small></span><span class="rise"><small>${jobs.get(`read:${s.id}`)?.running ? 'reading…' : readings.has(s.id) ? 'check values ›' : 'not read ›'}</small></span></a>`)}</section>`}
     ${meals.length > 0 && html`<section class="card list"><h2>Meals</h2>${[...meals].reverse().map(mealRow)}</section>`}
-    ${meals.length > 0 && soWhatCard(`day:${date}`, !points.length && 'Add a Libre screenshot for this day first.')}`;
+    ${noted.length > 0 && html`<section class="card list"><h2>Notes</h2>${[...noted].reverse().map(noteRow)}</section>`}
+    ${(meals.length > 0 || points.length > 0) && soWhatCard(`day:${date}`, !points.length && 'Add a Libre screenshot for this day first.')}`;
 }
 
 function entry() {
@@ -150,9 +159,9 @@ function meal(id) {
     ${!data().soWhats.has(`meal:${id}`) && so}
     <section class="card"><h2>What you entered</h2>${m.photos.length > 0 && html`<div class="photos">${m.photos.map(p => html`<img data-photo="${p}" alt="Photo of the meal">`)}</div>`}
       <label class="line">Eaten at <input type="datetime-local" value="${field(m.at)}" data-change="mealTime" data-id="${id}"></label>
-      <label class="stack">Note<textarea rows="${Math.min(9, 1 + m.note.split('\n').length + Math.floor(m.note.length / 38))}" data-change="mealNote" data-id="${id}" placeholder="Type or speak">${m.note}</textarea></label></section>
+      <label class="stack">Note<textarea rows="${rows(m.note)}" data-change="mealNote" data-id="${id}" placeholder="Type or speak">${m.note}</textarea></label></section>
     ${remove('deleteMeal', id, 'Delete this meal')}
-    ${!editing && html`<div class="sticky saved"><b>✓ Saved</b><a class="button main" href="#day/${m.at.slice(0, 10)}">Done</a></div>`}`;
+    ${!editing && saved(m.at)}`;
 }
 
 function foodEditor() {
@@ -167,19 +176,22 @@ function foodEditor() {
 function shot(id) {
   const s = store.get(id), latest = data().readings.get(id), key = `read:${id}`;
   if (!s || s.deleted) return day();
+  const at = data().lastAt(s);
   const again = label => html`<button type="button" data-do="readAgain" data-id="${id}">${label}</button>`;
   if (draft?.shot !== id && latest) draft = { shot: id, unit: latest.unit, points: latest.points.map(p => ({ ...p })) };
-  const top = html`<header><a href="#day" class="nav" aria-label="Back">‹</a><h1>Check the values</h1><span class="nav"></span></header>
+  const top = html`<header><a href="#day/${at.slice(0, 10)}" class="nav" aria-label="Back">‹</a><h1>${data().checked.has(id) ? 'Libre screenshot' : 'Check the values'}</h1><span class="nav"></span></header>
     ${s.photo && html`<div class="shot ${zoomed && 'full'}" data-do="zoom"><img data-photo="${s.photo}" alt="Your screenshot"><small>${zoomed ? 'Tap to shrink' : 'Tap to see all of it'}</small></div>`}
     ${status(key, 'Claude is reading the curve. This can take a minute.', again('Try again'))}
-    ${latest?.answer?.problem && html`<p class="problem">${latest.answer.problem}</p>`}`;
-  if (draft?.shot !== id) return html`${top}${!jobs.has(key) && html`<p class="buttons">${ready() && again('Read the curve')}</p>`}${!jobs.get(key)?.running && html`<p class="buttons"><button type="button" data-do="byHand" data-id="${id}">Enter by hand</button></p>`}${remove('deleteShot', id, 'Delete this screenshot')}`;
+    ${latest?.answer?.problem && html`<p class="problem">${latest.answer.problem}</p>`}
+    <section class="card"><label class="stack">Your note<textarea rows="${Math.max(2, rows(s.note ?? ''))}" data-change="shotNote" data-id="${id}" placeholder="Slept badly, stress, a cold, a long walk…">${s.note}</textarea></label></section>`;
+  if (draft?.shot !== id) return html`${top}${!jobs.has(key) && html`<p class="buttons">${ready() && again('Read the curve')}</p>`}${!jobs.get(key)?.running && html`<p class="buttons"><button type="button" data-do="byHand" data-id="${id}">Enter by hand</button></p>`}${remove('deleteShot', id, 'Delete this screenshot')}${saved(at)}`;
   const pts = draft.points, unit = draft.unit, ok = pts.filter(p => p.value > 0).map(p => ({ t: Date.parse(p.at), mg: toMg(p.value, unit), exact: p.exact })).sort((a, b) => a.t - b.t);
   const odd = ok.filter(p => p.mg < 36 || p.mg > 450).length, stats = calc.rangeStats(ok, settings.low, settings.high), end = ok[ok.length - 1];
-  const at = t => clock(isoLocal(t)), say = mg => fromMg(mg, unit);
+  const time = t => clock(isoLocal(t)), say = mg => fromMg(mg, unit);
+  const kept = latest && (latest.confirmed || !pts.length) && unit === latest.unit && JSON.stringify(pts) === JSON.stringify(latest.points);
   return html`${top}<section class="card"><h2>As the app understood it</h2>
       ${ok.length > 1 && curve({ points: ok, unit, from: ok[0].t, to: end.t, hours: 3, height: 165, dots: true })}
-      ${stats && html`<p>Highest <b>${say(stats.max)}</b> at ${at(stats.maxAt)}, last <b>${say(end.mg)}</b> at ${at(end.t)}. Same as in the picture?</p>`}
+      ${stats && html`<p>Highest <b>${say(stats.max)}</b> at ${time(stats.maxAt)}, last <b>${say(end.mg)}</b> at ${time(end.t)}. Same as in the picture?</p>`}
       ${odd > 0 && html`<p class="problem">${odd} values look unlikely in ${unit}. Is the unit right?</p>`}
       <label class="line">Unit <select data-draft="unit">${['mg/dL', 'mmol/L'].map(u => html`<option ${u === unit && new Safe('selected')}>${u}</option>`)}</select></label>
       ${end && html`<label class="line">Day of the last value <input type="date" value="${isoLocal(end.t).slice(0, 10)}" data-change="shotDay"></label>`}</section>
@@ -187,7 +199,7 @@ function shot(id) {
       <table class="values"><tbody>${pts.map((p, n) => html`<tr><td><input type="time" value="${clock(p.at)}" aria-label="Time" data-point="${n}" data-name="time"></td><td><input type="number" inputmode="decimal" step="any" value="${p.value ?? ''}" aria-label="Glucose at ${clock(p.at)}" data-point="${n}" data-name="value"></td><td><small>${p.was !== undefined ? 'by you' : p.exact ? 'printed' : 'read off'}</small></td><td><button type="button" class="link" data-do="dropPoint" data-n="${n}" aria-label="Remove ${clock(p.at)}">✕</button></td></tr>`)}</tbody></table>
       <p class="buttons">${button('addPoint', 'Add a value')}${s.photo && !jobs.get(key)?.running && again('Read again')}</p></section>
     ${remove('deleteShot', id, 'Delete this screenshot')}
-    ${ok.length > 0 && html`<div class="sticky">${button('saveShot', `Save ${ok.length} values`, 'main')}</div>`}`;
+    ${kept ? saved(at) : saveValues(ok.length)}`;
 }
 
 function overview() {
@@ -257,7 +269,9 @@ function refresh() { if (typing()) waiting = true; else update(); }
 addEventListener('focusout', () => setTimeout(() => { if (waiting && !typing()) update(); }, 400));
 
 const go = to => { if (location.hash === `#${to}`) update(); else location.hash = to; };
-addEventListener('hashchange', update);
+// A text field saves when it is left. Swiping back or closing the app leaves it too, so nothing typed is lost.
+const leaveText = () => { const el = document.activeElement; if (el?.matches('textarea')) el.blur(); };
+addEventListener('hashchange', () => { leaveText(); update(); });
 
 function toast(message) {
   document.querySelector('.toast')?.remove();
@@ -317,7 +331,7 @@ const read = (shot, again) => job(`read:${shot.id}`, async () => {
 }, again);
 
 const soWhat = (scope, again) => job(`so:${scope}`, async () => {
-  const input = calc.soWhatData(scope, data().views, data().series, settings), r = await brain().soWhat(settings, input);
+  const input = calc.soWhatData(scope, data().views, data().series, settings, data().notes), r = await brain().soWhat(settings, input);
   await record('sowhat', 'sowhat', r, { scope, data: input, answer: r.answer });
 }, again);
 
@@ -336,7 +350,7 @@ addEventListener('online', catchUp);
 // An iPhone can keep the app open for days. Back after a longer break, it loads itself anew if it can, which also brings a new version.
 let left = Date.now();
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { left = Date.now(); return; }
+  if (document.hidden) { left = Date.now(); leaveText(); return; }
   const long = Date.now() - left > 30 * MIN;
   refresh(); catchUp();
   if (long && (await fetch('./').catch(() => null))?.ok && !draft && !typing() && ![...jobs.values()].some(j => j.running)) location.reload();
@@ -395,7 +409,7 @@ const taps = {
     await store.save({ type: 'readings', shot: id, by: 'user', unit, points, confirmed: true });
     toast(`${points.length} values saved.`); go(`day/${points[points.length - 1].at.slice(0, 10)}`); catchUp();
   },
-  async deleteShot(el) { if (confirm('Delete this screenshot and its values?')) { await store.remove(store.get(el.dataset.id)); go('day'); } },
+  async deleteShot(el) { if (confirm('Delete this screenshot with its values and note?')) { await store.remove(store.get(el.dataset.id)); go('day'); } },
   // A phone only opens its share sheet right after a tap. If preparing took too long, the next tap shares the finished file.
   async backup() {
     prepared ??= await store.backup();
@@ -421,6 +435,7 @@ const changes = {
   async screenshot(el) { const file = el.files[0]; if (file) await addScreenshot(/png|jpeg/.test(file.type) ? file : await shrink(file), await takenAt(file)); },
   async mealTime(el) { if (el.value) await store.save({ ...mealOf(el), at: isoLocal(el.value) }); refresh(); catchUp(); },
   async mealNote(el) { await store.save({ ...mealOf(el), note: el.value.trim() }); refresh(); },
+  async shotNote(el) { await store.save({ ...store.get(el.dataset.id), note: el.value.trim() }); refresh(); },
   shotDay(el) {
     const last = draft.points.reduce((a, b) => (a.at > b.at ? a : b)).at.slice(0, 10), move = Math.round((Date.parse(`${el.value}T12:00`) - Date.parse(`${last}T12:00`)) / DAY);
     if (el.value) for (const p of draft.points) p.at = isoLocal(new Date(`${addDays(p.at.slice(0, 10), move)}T${p.at.slice(11, 19)}`));
@@ -449,7 +464,7 @@ app.addEventListener('change', e => {
   choosing = false;
   if (el.dataset.change) changes[el.dataset.change](el);
   if (el.dataset.draft === 'unit') update();
-  if (el.dataset.point) refresh();
+  if (el.dataset.point) waiting = true; // drawn anew a moment after the field is left, or a tap on Save right away would miss
 });
 // While typing, entries go into the draft at once.
 app.addEventListener('input', e => {
@@ -462,6 +477,8 @@ app.addEventListener('input', e => {
     if (d.name === 'time' && value) p.at = isoLocal(new Date(`${p.at.slice(0, 10)}T${value}`));
     if (d.name === 'value') { if (p.was === undefined) p.was = p.value; p.exact = true; p.value = number; }
   }
+  const bar = draft?.shot && e.target.type !== 'textarea' && document.querySelector('.saved');
+  if (bar) bar.outerHTML = put(saveValues(draft.points.filter(p => p.value > 0).length)); // a saved curve is being corrected
 });
 
 // ---------- Start ----------

@@ -140,6 +140,23 @@ test('a so-what is out of date when its load, rise or meals changed, not when th
   assert.equal(c.outdated(day(views(30, bump)), day([...views(30, bump), ...views(10, bump)])), true);
 });
 
+test('own notes and the night before go into a so-what', () => {
+  const opts = { unit: 'mg/dL', low: 63, high: 140 }, night = [21.5, 22, 23.5, 25, 31].map(h => ({ t: Date.parse('2026-12-22T00:00') + h * 60 * MIN, mg: 90 }));
+  const notes = [{ at: '2026-12-22T21:00:00+01:00', note: 'Stress' }, { at: '2026-12-23T07:45:00+01:00', note: 'Slept badly' }, { at: '2026-12-24T07:45:00+01:00', note: 'Fine' }], said = d => d.own_notes?.map(n => n.text);
+  const day = c.soWhatData('day:2026-12-23', [], night, opts, notes);
+  assert.deepEqual(day.about.curve.map(p => p[0]), ['22:00', '23:30', '01:00', '07:00']);
+  assert.equal(day.about.glucose.readings, 2); // the evening before is only in the curve
+  assert.deepEqual(said(day.about), ['Slept badly']);
+  assert.equal(day.about.own_notes[0].when, '2026-12-23 07:45');
+  const view = { meal: { id: 'a', at: at(0), note: '' }, food: null, sums: c.totals(null), impact: c.impact([], T0) };
+  assert.deepEqual(said(c.soWhatData('meal:a', [view], [], opts, notes).context), ['Stress', 'Slept badly']);
+  assert.deepEqual(said(c.soWhatData('all', [view], [], opts, notes).about), ['Stress', 'Slept badly', 'Fine']);
+  assert.equal('own_notes' in c.soWhatData('day:2026-12-25', [], night, opts, notes).about, false);
+  assert.equal(c.outdated(day, day), false);
+  assert.equal(c.outdated(day, c.soWhatData('day:2026-12-23', [], night, opts, notes.slice(1).concat({ at: '2026-12-23T20:00:00+01:00', note: 'Long walk' }))), true);
+  assert.equal(c.outdated({ ...day, about: { ...day.about, own_notes: undefined } }, c.soWhatData('day:2026-12-23', [], night, opts)), false); // older so-whats know no notes
+});
+
 test('days', () => {
   assert.equal(c.addDays('2026-12-31', 1), '2027-01-01');
   assert.equal(c.addDays('2026-03-29', -1), '2026-03-28');

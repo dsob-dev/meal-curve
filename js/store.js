@@ -4,7 +4,7 @@
 //
 // Inputs:   photo     the picture itself
 //           meal      { at, note, photos: [photoId] }
-//           shot      { at, photo }                          one Libre screenshot
+//           shot      { at, photo, note }                    one Libre screenshot, the note is optional
 // Derived:  food      { meal, by, title, items, ranges, assumptions, question, model, prompt, usage, sent }
 //           readings  { shot, by, unit, points: [{at, value, exact, was}], confirmed, model, prompt, usage, answer }
 //           sowhat    { scope, data, answer, model, prompt, usage }
