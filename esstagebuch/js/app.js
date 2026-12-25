@@ -257,7 +257,11 @@ addEventListener('online', catchUp);
 // A phone can keep the app open for days. Back after a longer break, it loads itself anew if it can, which also brings a new version.
 let left = Date.now();
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { left = Date.now(); return; }
+  if (document.hidden) {
+    left = Date.now();
+    if (document.activeElement?.matches('textarea')) document.activeElement.blur(); // saves what is being typed, the app may be closed next
+    return;
+  }
   const long = Date.now() - left > 30 * MIN;
   refresh(); catchUp();
   if (long && (await fetch('./').catch(() => null))?.ok && !draft && !typing() && ![...jobs.values()].some(j => j.running)) location.reload();
