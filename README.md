@@ -10,7 +10,7 @@ For tracking only, not for diagnosis or treatment decisions.
 |---|---|---|
 | Carbs, sugar, protein, fat and glycemic load from a photo, label or note | Claude estimates | fixed, made up |
 | Glucose values from a Libre screenshot | Claude reads, you check and correct | fixed, made up |
-| Calories (from carbs, protein and fat), rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
+| Calories per meal and day (from carbs, protein and fat), rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
 | "So what" for a meal, a day, or everything so far | Claude writes | simple sample sentences |
 
 The demo needs no key and sends nothing.

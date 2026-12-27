@@ -97,6 +97,7 @@ const curve = o => chart(o.height, el => charts.timeline(el, { unit: settings.un
 function day(id) {
   const date = id || today(), { views, series, shots, notes, checked, readings } = data(), from = Date.parse(`${date}T00:00`), to = Date.parse(`${addDays(date, 1)}T00:00`);
   const meals = views.filter(v => v.meal.at.startsWith(date)), points = calc.between(series, from, to - 1), stats = calc.rangeStats(points, settings.low, settings.high);
+  const counted = meals.filter(v => v.sums.kcal), missing = meals.length - counted.length; // the total adds up the numbers shown for each meal
   // A picture without a curve is kept with its note, there is nothing to check.
   const open = shots.filter(s => !checked.has(s.id) && !(s.note && readings.get(s.id)?.points.length === 0)), noted = notes.filter(s => s.at.startsWith(date)), sources = shots.filter(s => checked.get(s.id)?.points.some(p => p.at.startsWith(date)));
   return html`<header><a href="#day/${addDays(date, -1)}" class="nav" aria-label="Day before">‹</a><h1>${sayDay(date)}</h1>${date < today() ? html`<a href="#day/${addDays(date, 1)}" class="nav" aria-label="Day after">›</a>` : html`<span class="nav"></span>`}</header>
@@ -117,7 +118,8 @@ function day(id) {
     <p class="center">${button('typeMeal', 'Meal without a photo', 'link')}</p>
     ${settings.demo && html`<p class="center demo-samples">Try it: ${button('sampleMeal', 'sample meal', 'link')} or ${button('sampleScreenshot', 'sample screenshot', 'link')}</p>`}
     ${open.length > 0 && html`<section class="card list"><h2>To check</h2>${open.map(s => html`<a class="row" href="#shot/${s.id}"><span class="what"><b>Libre screenshot</b><small>${sayDay(s.at.slice(0, 10))} ${clock(s.at)}</small></span><span class="rise"><small>${jobs.get(`read:${s.id}`)?.running ? 'reading…' : readings.has(s.id) ? 'check values ›' : 'not read ›'}</small></span></a>`)}</section>`}
-    ${meals.length > 0 && html`<section class="card list"><h2>Meals</h2>${[...meals].reverse().map(mealRow)}</section>`}
+    ${meals.length > 0 && html`<section class="card list"><h2>Meals ${counted.length > 0 && html`<span class="total">≈ ${counted.reduce((sum, v) => sum + tens(v.sums.kcal.value), 0)} kcal</span>`}</h2>
+      ${counted.length > 0 && missing > 0 && html`<p class="quiet">${missing} without an estimate, not in the total.</p>`}${[...meals].reverse().map(mealRow)}</section>`}
     ${noted.length > 0 && html`<section class="card list"><h2>Notes</h2>${[...noted].reverse().map(noteRow)}</section>`}
     ${(meals.length > 0 || points.length > 0) && soWhatCard(`day:${date}`, !points.length && 'Add a Libre screenshot for this day first.')}`;
 }

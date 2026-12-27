@@ -93,6 +93,7 @@ label.line { white-space: nowrap; }
 /* Estimated and measured */
 .tag { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
 h2 .tag { margin-left: 4px; vertical-align: 2px; }
+.total { float: right; }
 .tag.food { color: var(--food-ink); border: 1px dashed var(--food); }
 .tag.glucose { color: var(--glucose-ink); border: 1px solid var(--glucose); }
 .figures { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 12px 16px; margin-top: 10px; }
