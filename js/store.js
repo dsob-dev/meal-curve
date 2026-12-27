@@ -7,6 +7,7 @@
 //           shot      { at, photo, note }                    one Libre screenshot, the note is optional
 // Derived:  food      { meal, by, title, items, ranges, assumptions, question, model, prompt, usage, sent }
 //           readings  { shot, by, unit, points: [{at, value, exact, was}], confirmed, model, prompt, usage, answer }
+//                     confirmed = saved by a person, see `counts` in app.js
 //           sowhat    { scope, data, answer, model, prompt, usage }
 // Every record also has id, type, v (format version), created, updated, and deleted if removed.
 

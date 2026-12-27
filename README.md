@@ -9,7 +9,7 @@ For tracking only, not for diagnosis or treatment decisions.
 | | With a Claude key | Demo |
 |---|---|---|
 | Carbs, sugar, protein, fat and glycemic load from a photo, label or note | Claude estimates | fixed, made up |
-| Glucose values from a Libre screenshot | Claude reads, you check and correct | fixed, made up |
+| Glucose values from a Libre screenshot | Claude reads, you can correct | fixed, made up |
 | Calories per meal and day (from carbs, protein and fat), rise, peak, 1 h and 2 h values, overview | calculated on the phone | same calculation |
 | "So what" for a meal, a day, or everything so far | Claude writes | simple sample sentences |
 
@@ -41,6 +41,7 @@ On the phone only. For an analysis, the photo or screenshot, the note and the nu
 ## Good to know
 
 - Slide to the peak in the Libre app before taking the screenshot. The exact number is then in the picture.
+- Values from a screenshot count as soon as Claude has read them. To compare or correct them, tap the link below the curve of the day. If values look impossible, for example because of a wrong unit, they wait until you save them.
 - A Libre screenshot works without a meal and can carry a note, for example about the night. The note is listed on the day the curve ends. A picture without a curve, such as a weekly average, is kept as a picture.
 - A so-what for a meal comes by itself once the curve covers about two hours after it. The notes go into every so-what.
 - Without internet, take the photo with the camera and add it later. The time comes from the photo.

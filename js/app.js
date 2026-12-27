@@ -31,19 +31,24 @@ const html = (parts, ...values) => new Safe(parts.reduce((out, p, i) => out + pu
 
 // ---------- Everything the screens need, worked out from what is saved ----------
 
+// Hardly any sensor shows such values, so the unit or the reading may be wrong.
+const unlikely = mg => mg < 36 || mg > 450;
+// A curve counts as soon as it is read. Only one with unlikely values waits until someone has looked at it and saved it.
+const counts = ({ unit, points, confirmed }) => points.length > 0 && (confirmed || !points.some(p => unlikely(toMg(p.value, unit))));
+
 let known = {};
 function data() {
   if (known.revision === store.revision) return known;
-  const shots = store.all('shot').sort((a, b) => a.at.localeCompare(b.at)), checked = store.newest('readings', 'shot', r => r.confirmed);
+  const shots = store.all('shot').sort((a, b) => a.at.localeCompare(b.at)), used = store.newest('readings', 'shot', counts);
   const foods = store.newest('food', 'meal'), meals = store.all('meal').sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const lastAt = s => { const p = checked.get(s.id)?.points; return p?.length ? p[p.length - 1].at : s.at; }; // a screenshot belongs to the day its curve ends on
+  const lastAt = s => { const p = used.get(s.id)?.points; return p ? p[p.length - 1].at : s.at; }; // a screenshot belongs to the day its curve ends on
   const notes = shots.filter(s => s.note).map(s => ({ ...s, at: lastAt(s) })).sort((a, b) => a.at.localeCompare(b.at));
-  const series = calc.mergeReadings(shots.map(s => checked.get(s.id)).filter(Boolean)), times = meals.map(m => Date.parse(m.at));
+  const series = calc.mergeReadings(shots.map(s => used.get(s.id)).filter(Boolean)), times = meals.map(m => Date.parse(m.at));
   const views = meals.map((meal, i) => {
     const food = foods.get(meal.id) ?? null;
     return { meal, food, sums: calc.totals(food), impact: calc.impact(series, times[i], times.filter((_, j) => j !== i)) };
   });
-  return (known = { revision: store.revision, series, views, shots, notes, lastAt, checked, readings: store.newest('readings', 'shot'), soWhats: store.newest('sowhat', 'scope') });
+  return (known = { revision: store.revision, series, views, shots, notes, lastAt, used, readings: store.newest('readings', 'shot'), soWhats: store.newest('sowhat', 'scope') });
 }
 
 // ---------- Small pieces ----------
@@ -95,11 +100,11 @@ const curve = o => chart(o.height, el => charts.timeline(el, { unit: settings.un
 // ---------- Screens ----------
 
 function day(id) {
-  const date = id || today(), { views, series, shots, notes, checked, readings } = data(), from = Date.parse(`${date}T00:00`), to = Date.parse(`${addDays(date, 1)}T00:00`);
+  const date = id || today(), { views, series, shots, notes, used, readings } = data(), from = Date.parse(`${date}T00:00`), to = Date.parse(`${addDays(date, 1)}T00:00`);
   const meals = views.filter(v => v.meal.at.startsWith(date)), points = calc.between(series, from, to - 1), stats = calc.rangeStats(points, settings.low, settings.high);
   const counted = meals.filter(v => v.sums.kcal), missing = meals.length - counted.length; // the total adds up the numbers shown for each meal
-  // A picture without a curve is kept with its note, there is nothing to check.
-  const open = shots.filter(s => !checked.has(s.id) && !(s.note && readings.get(s.id)?.points.length === 0)), noted = notes.filter(s => s.at.startsWith(date)), sources = shots.filter(s => checked.get(s.id)?.points.some(p => p.at.startsWith(date)));
+  // A picture without a curve is kept with its note, there is nothing left to do.
+  const open = shots.filter(s => !used.has(s.id) && !(s.note && readings.get(s.id)?.points.length === 0)), noted = notes.filter(s => s.at.startsWith(date)), sources = shots.filter(s => used.get(s.id)?.points.some(p => p.at.startsWith(date)));
   return html`<header><a href="#day/${addDays(date, -1)}" class="nav" aria-label="Day before">‹</a><h1>${sayDay(date)}</h1>${date < today() ? html`<a href="#day/${addDays(date, 1)}" class="nav" aria-label="Day after">›</a>` : html`<span class="nav"></span>`}</header>
     ${!settings.demo && (inSafari || !ready()) && html`<section class="card">${inSafari
       ? html`<h2>Put this on your home screen first</h2><p>Tap Share, then Add to Home Screen, and open it from there. What you enter here in Safari does not move over.</p>`
@@ -117,7 +122,7 @@ function day(id) {
     </div>
     <p class="center">${button('typeMeal', 'Meal without a photo', 'link')}</p>
     ${settings.demo && html`<p class="center demo-samples">Try it: ${button('sampleMeal', 'sample meal', 'link')} or ${button('sampleScreenshot', 'sample screenshot', 'link')}</p>`}
-    ${open.length > 0 && html`<section class="card list"><h2>To check</h2>${open.map(s => html`<a class="row" href="#shot/${s.id}"><span class="what"><b>Libre screenshot</b><small>${sayDay(s.at.slice(0, 10))} ${clock(s.at)}</small></span><span class="rise"><small>${jobs.get(`read:${s.id}`)?.running ? 'reading…' : readings.has(s.id) ? 'check values ›' : 'not read ›'}</small></span></a>`)}</section>`}
+    ${open.length > 0 && html`<section class="card list"><h2>Not in the curve yet</h2>${open.map(s => html`<a class="row" href="#shot/${s.id}"><span class="what"><b>Libre screenshot</b><small>${sayDay(s.at.slice(0, 10))} ${clock(s.at)}</small></span><span class="rise"><small>${jobs.get(`read:${s.id}`)?.running ? 'reading…' : !readings.has(s.id) ? 'not read ›' : readings.get(s.id).points.length ? 'check values ›' : 'no curve ›'}</small></span></a>`)}</section>`}
     ${meals.length > 0 && html`<section class="card list"><h2>Meals ${counted.length > 0 && html`<span class="total">≈ ${counted.reduce((sum, v) => sum + tens(v.sums.kcal.value), 0)} kcal</span>`}</h2>
       ${counted.length > 0 && missing > 0 && html`<p class="quiet">${missing} without an estimate, not in the total.</p>`}${[...meals].reverse().map(mealRow)}</section>`}
     ${noted.length > 0 && html`<section class="card list"><h2>Notes</h2>${[...noted].reverse().map(noteRow)}</section>`}
@@ -176,21 +181,21 @@ function foodEditor() {
 }
 
 function shot(id) {
-  const s = store.get(id), latest = data().readings.get(id), key = `read:${id}`;
+  const s = store.get(id), latest = data().readings.get(id), key = `read:${id}`, waits = latest?.points.length > 0 && !counts(latest);
   if (!s || s.deleted) return day();
   const at = data().lastAt(s);
   const again = label => html`<button type="button" data-do="readAgain" data-id="${id}">${label}</button>`;
   if (draft?.shot !== id && latest) draft = { shot: id, unit: latest.unit, points: latest.points.map(p => ({ ...p })) };
-  const top = html`<header><a href="#day/${at.slice(0, 10)}" class="nav" aria-label="Back">‹</a><h1>${data().checked.has(id) ? 'Libre screenshot' : 'Check the values'}</h1><span class="nav"></span></header>
+  const top = html`<header><a href="#day/${at.slice(0, 10)}" class="nav" aria-label="Back">‹</a><h1>${waits ? 'Check the values' : 'Libre screenshot'}</h1><span class="nav"></span></header>
     ${s.photo && html`<div class="shot ${zoomed && 'full'}" data-do="zoom"><img data-photo="${s.photo}" alt="Your screenshot"><small>${zoomed ? 'Tap to shrink' : 'Tap to see all of it'}</small></div>`}
     ${status(key, 'Claude is reading the curve. This can take a minute.', again('Try again'))}
     ${latest?.answer?.problem && html`<p class="problem">${latest.answer.problem}</p>`}
     <section class="card"><label class="stack">Your note<textarea rows="${Math.max(2, rows(s.note ?? ''))}" data-change="shotNote" data-id="${id}" placeholder="Slept badly, stress, a cold, a long walk…">${s.note}</textarea></label></section>`;
   if (draft?.shot !== id) return html`${top}${!jobs.has(key) && html`<p class="buttons">${ready() && again('Read the curve')}</p>`}${!jobs.get(key)?.running && html`<p class="buttons"><button type="button" data-do="byHand" data-id="${id}">Enter by hand</button></p>`}${remove('deleteShot', id, 'Delete this screenshot')}${saved(at)}`;
   const pts = draft.points, unit = draft.unit, ok = pts.filter(p => p.value > 0).map(p => ({ t: Date.parse(p.at), mg: toMg(p.value, unit), exact: p.exact })).sort((a, b) => a.t - b.t);
-  const odd = ok.filter(p => p.mg < 36 || p.mg > 450).length, stats = calc.rangeStats(ok, settings.low, settings.high), end = ok[ok.length - 1];
+  const odd = ok.filter(p => unlikely(p.mg)).length, stats = calc.rangeStats(ok, settings.low, settings.high), end = ok[ok.length - 1];
   const time = t => clock(isoLocal(t)), say = mg => fromMg(mg, unit);
-  const kept = latest && (latest.confirmed || !pts.length) && unit === latest.unit && JSON.stringify(pts) === JSON.stringify(latest.points);
+  const kept = latest && !waits && unit === latest.unit && JSON.stringify(pts) === JSON.stringify(latest.points);
   return html`${top}<section class="card"><h2>As the app understood it</h2>
       ${ok.length > 1 && curve({ points: ok, unit, from: ok[0].t, to: end.t, hours: 3, height: 165, dots: true })}
       ${stats && html`<p>Highest <b>${say(stats.max)}</b> at ${time(stats.maxAt)}, last <b>${say(end.mg)}</b> at ${time(end.t)}. Same as in the picture?</p>`}
@@ -329,7 +334,10 @@ const read = (shot, again) => job(`read:${shot.id}`, async () => {
   const last = a.readings[a.readings.length - 1]?.time, printed = /^\d{4}-\d\d-\d\d$/.test(a.date ?? '') && a.date <= today() ? a.date : null;
   const points = last ? calc.placeTimes(a.readings, printed ?? calc.lastDateFor(last, shot.at)) : [];
   if (draft?.shot === shot.id) draft = null;
+  const first = !data().used.size;
   await record('readings', 'readings', r, { shot: shot.id, unit: a.unit, points, confirmed: false, answer: a });
+  if (first && data().used.size) store.set({ unit: a.unit });
+  catchUp(); // a meal may now have the curve that its so-what was waiting for
 }, again);
 
 const soWhat = (scope, again) => job(`so:${scope}`, async () => {
@@ -407,7 +415,7 @@ const taps = {
   async saveShot() {
     const { shot: id, unit } = draft, points = draft.points.filter(p => p.value > 0).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     if (!points.length) return toast('There is no value to save yet.');
-    if (!data().checked.size) store.set({ unit });
+    if (!data().used.size) store.set({ unit });
     await store.save({ type: 'readings', shot: id, by: 'user', unit, points, confirmed: true });
     toast(`${points.length} values saved.`); go(`day/${points[points.length - 1].at.slice(0, 10)}`); catchUp();
   },
